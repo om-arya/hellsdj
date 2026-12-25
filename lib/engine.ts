@@ -9,7 +9,7 @@ import type { MixSong } from './types.ts'
 const LEAD = 0.006
 const PAD = 0.03
 const LOOKAHEAD = 0.12
-const PLAN_AHEAD = 3
+const PLAN_AHEAD = 1.5
 const JOIN = 0.012
 const FADE_BEATS = FADE_BARS * BEATS_PER_BAR
 const BASS_CUT = -28
@@ -38,7 +38,7 @@ export interface Deck extends Prepared {
 }
 
 /** An upcoming fade, with both songs' sliding-pitch versions once they are rendered. */
-interface Plan { next: Prepared; beat: number; slides: AudioBuffer[] | null }
+interface Plan { next: Prepared; beat: number; beats: number; slides: AudioBuffer[] | null; done: boolean }
 interface Segment { time: number; beat: number; from: number; to: number; length: number }
 interface Fade { startBeat: number; beats: number; start: number; end: number; swapped: boolean }
 
@@ -48,6 +48,7 @@ export interface View {
   upNext: MixSong | null
   fading: { from: MixSong; to: MixSong } | null
   loop: boolean
+  skipping: boolean
   /** Tempo the mix is at, and the one the next song will bring. */
   bpm: number
   targetBpm: number
@@ -55,7 +56,7 @@ export interface View {
   error: string | null
 }
 
-const IDLE: View = { phase: 'idle', song: null, upNext: null, fading: null, loop: false, bpm: 0, targetBpm: 0, nextReady: false, error: null }
+const IDLE: View = { phase: 'idle', song: null, upNext: null, fading: null, loop: false, skipping: false, bpm: 0, targetBpm: 0, nextReady: false, error: null }
 const decodeWave = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))
 
 export class Engine {
@@ -117,8 +118,12 @@ export class Engine {
     }
   }
 
+  skip() {
+    if (this.view.phase === 'playing') this.set({ skipping: true, loop: false })
+  }
+
   toggleLoop() {
-    if (this.view.phase === 'playing') this.set({ loop: !this.view.loop })
+    if (this.view.phase === 'playing') this.set({ loop: !this.view.loop, skipping: false })
   }
 
   setTarget(bpm: number) {
@@ -135,7 +140,7 @@ export class Engine {
 
   end() {
     if (this.view.phase === 'idle' || this.view.phase === 'ending') return
-    this.set({ phase: 'ending' })
+    this.set({ phase: 'ending', skipping: false })
     this.master?.fadeAway(1.2)
     const run = this.run
     setTimeout(() => { if (run === this.run) this.shutdown() }, 1300)
@@ -248,8 +253,9 @@ export class Engine {
 
   /** The next fade, as far as it is known yet. */
   get upcoming() {
-    const { ctx, current, next, view } = this
-    if (!ctx || !current || !next || view.loop) return null
+    const { ctx, current, next, plan, view } = this
+    if (!ctx || !current || !next || this.fade || view.loop) return null
+    if (view.skipping) return plan?.next === next && plan.beats === 1 ? { next, startBeat: plan.beat, beats: 1 } : null
     const startBeat = current.endBeat - FADE_BEATS
     return startBeat > this.beatAt(ctx.currentTime) ? { next, startBeat, beats: FADE_BEATS } : null
   }
@@ -304,23 +310,24 @@ export class Engine {
     })
   }
 
-  private makePlan(beat: number) {
+  private makePlan(beat: number, beats: number) {
     const old = this.current!, next = this.next!, ctx = this.ctx!, sr = next.buffer.sampleRate
-    const plan: Plan = { next, beat, slides: null }
+    const plan: Plan = { next, beat, beats, slides: null, done: false }
     this.plan = plan
-    const from = this.segments[this.segments.length - 1].to, to = next.mixBpm, seconds = glideSeconds(FADE_BEATS, from, to)
+    const from = this.segments[this.segments.length - 1].to, to = next.mixBpm, seconds = glideSeconds(beats, from, to)
     const oldRate = from / old.song.bpm, newRate = to / next.song.bpm
     const shift = 2 ** (keyShift(old.song.notes.end, oldRate, next.song.notes.start, newRate) / 12)
-    if (Math.abs(shift - 1) < 0.003) return
+    if (Math.abs(shift - 1) < 0.003) { plan.done = true; return }
 
     const job = (p: Prepared, into: number, rate: [number, number], backwards: boolean): MorphJob => {
       const framesPerBeat = (60 / p.song.bpm) * sr, margin = Math.round(0.15 * sr)
       const first = Math.round(p.loopStart * sr + into * framesPerBeat)
-      return { channels: this.cut(p, first - margin, Math.ceil(FADE_BEATS * framesPerBeat) + 2 * margin), sampleRate: sr, start: margin, framesPerBeat, bpm: [from, to], rate, seconds, backwards }
+      return { channels: this.cut(p, first - margin, Math.ceil(beats * framesPerBeat) + 2 * margin), sampleRate: sr, start: margin, framesPerBeat, bpm: [from, to], rate, seconds, backwards }
     }
     const jobs = [job(old, (beat - old.startBeat) % old.beats, [oldRate, oldRate * shift], false), job(next, 0, [newRate / shift, newRate], true)]
     const id = ++this.renderId
     this.renders.set(id, (songs) => {
+      plan.done = true
       plan.slides = songs && songs.map((channels) => {
         const buffer = ctx.createBuffer(channels.length, channels[0].length, sr)
         channels.forEach((c, i) => buffer.copyToChannel(c, i))
@@ -358,11 +365,11 @@ export class Engine {
     this.loadNext()
   }
 
-  private mixInto({ next: p, beat, slides }: Plan) {
+  private mixInto({ next: p, beat, beats: fadeBeats, slides }: Plan) {
     this.plan = null
     const old = this.current!, at = this.timeOf(beat)
     const from = this.segments[this.segments.length - 1].to, to = p.mixBpm
-    const length = glideSeconds(FADE_BEATS, from, to)
+    const length = glideSeconds(fadeBeats, from, to)
     this.segments = [...this.segments.slice(-1), { time: at, beat, from, to, length }]
 
     const deck = this.makeDeck(p, beat)
@@ -372,13 +379,12 @@ export class Engine {
       d.source.playbackRate.linearRampToValueAtTime(to / d.song.bpm, at + length)
     }
     deck.fader.gain.setValueAtTime(0, 0)
-    // Ends a moment early, so a fade-out can follow right behind it.
-    deck.fader.gain.setValueCurveAtTime(fadeIn, at, length - 0.002)
+    deck.fader.gain.setValueCurveAtTime(fadeIn, at, length)
     old.fader.gain.setValueCurveAtTime(fadeOut, at, length)
     if (this.settings.bassSwap) {
       // The new song's bass waits for the middle of the fade, then trades places with the old one's.
       let swap = at + length / 2
-      while (glideBeats(swap - at, length, from, to) < FADE_BEATS / 2) swap += 0.002
+      while (glideBeats(swap - at, length, from, to) < fadeBeats / 2) swap += 0.002
       const quick = Math.min(0.06, length / 8)
       deck.shelf.gain.setValueAtTime(BASS_CUT, 0)
       deck.shelf.gain.setValueAtTime(BASS_CUT, swap)
@@ -394,13 +400,13 @@ export class Engine {
     old.source.stop(at + length + 0.03)
     this.master!.setTempo(to, at, length)
 
-    old.endBeat = beat + FADE_BEATS
+    old.endBeat = beat + fadeBeats
     this.outgoing = old
     this.current = deck
-    this.fade = { startBeat: beat, beats: FADE_BEATS, start: at, end: at + length, swapped: false }
+    this.fade = { startBeat: beat, beats: fadeBeats, start: at, end: at + length, swapped: false }
     this.played.push(p.song.id)
     if (this.played.length > 5000) this.played.shift()
-    this.set({ fading: { from: old.song, to: p.song } })
+    this.set({ skipping: false, fading: { from: old.song, to: p.song } })
     this.loadNext()
   }
 
@@ -414,14 +420,20 @@ export class Engine {
         fade.swapped = true
         this.set({ song: current.song, bpm: current.mixBpm, ...this.cued })
       }
-      if (heard >= fade.end + 0.02) {
-        this.outgoing = this.fade = null
-        this.set({ fading: null })
-      } else if (!fade.swapped) return
+      if (heard < fade.end + 0.02) return
+      this.outgoing = this.fade = null
+      this.set({ fading: null })
+    }
+    if (this.view.skipping) {
+      if (!this.next) return
+      if (this.plan?.next !== this.next || this.plan.beats !== 1 || this.timeOf(this.plan.beat) < now) this.makePlan(Math.ceil(this.beatAt(now + LOOKAHEAD)), 1)
+      const plan = this.plan!
+      if (plan.done || this.timeOf(plan.beat) - now < 0.04) this.mixInto(plan)
+      return
     }
     const fadeBeat = current.endBeat - FADE_BEATS, left = this.timeOf(fadeBeat) - now
-    const planned = this.plan?.next === this.next && this.plan?.beat === fadeBeat
-    if (left < PLAN_AHEAD && left > LOOKAHEAD && this.next && !this.view.loop && !planned) this.makePlan(fadeBeat)
+    const planned = this.plan?.next === this.next && this.plan?.beat === fadeBeat && this.plan.beats === FADE_BEATS
+    if (left < PLAN_AHEAD && left > LOOKAHEAD && this.next && !this.view.loop && !planned) this.makePlan(fadeBeat, FADE_BEATS)
     if (left > LOOKAHEAD) return
     if (this.view.loop || !this.next) {
       // Repeat the clip. If the fade point is already behind us, aim for the next one.
@@ -431,6 +443,6 @@ export class Engine {
     // A song that got ready a little late still enters on a bar line, unless too little of the clip is left.
     const beat = Math.max(current.endBeat - FADE_BEATS, Math.ceil((this.beatAt(now + 0.05) - current.startBeat) / BEATS_PER_BAR) * BEATS_PER_BAR + current.startBeat)
     if (beat > current.endBeat - FADE_BEATS) { current.endBeat += current.beats; return }
-    this.mixInto(planned ? this.plan! : { next: this.next, beat, slides: null })
+    this.mixInto(planned ? this.plan! : { next: this.next, beat, beats: FADE_BEATS, slides: null, done: true })
   }
 }

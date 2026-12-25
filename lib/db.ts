@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS songs (
   waveform BLOB,                       -- 2 bytes per 20 ms: peak level, bass share
   grid_fit REAL, hit_rate REAL, drift REAL, octave_bpm REAL, octave_ratio REAL, meter3 REAL, meter4 REAL,
   bar_scores TEXT,                     -- JSON: every bar considered as a start, with its score
-  bass_start REAL, bass_end REAL,      -- share of the sound that is low end, in the bars where the clip fades in and out
+  bass_start REAL, bass_end REAL,      -- share of the sound that is low end, in the clip's first and last 2 bars
   notes_start TEXT, notes_end TEXT,    -- JSON: strength of the 12 notes in the same bars
   analysis_version INTEGER, analyzed_at TEXT
 );

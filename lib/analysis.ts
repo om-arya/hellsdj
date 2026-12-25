@@ -1,11 +1,10 @@
 import { FFT } from './fft.ts'
-import { FADE_BARS } from './timing.ts'
 
 /**
  * Song analysis. Pure and deterministic: the same samples always give the same result.
  * Bump ANALYSIS_VERSION whenever a rule or constant here changes, then run `npm run map:refresh`.
  */
-export const ANALYSIS_VERSION = 5
+export const ANALYSIS_VERSION = 4
 
 export const CLIP_BARS = [12, 8] as const
 export const WAVE_STEP = 0.02
@@ -54,7 +53,7 @@ export interface Analysis {
   start: number
   gainDb: number
   barScores: BarScore[]
-  /** Share of the sound that is low end, and strength of each of the 12 notes, in the bars where the clip fades in and out. */
+  /** Share of the sound that is low end, and strength of each of the 12 notes, in the clip's first and last 2 bars. */
   bassStart: number | null
   bassEnd: number | null
   notesStart: number[] | null
@@ -468,11 +467,11 @@ export function analyze(x: Float32Array, sr: number, knownBpm?: number): Analysi
     out.gainDb = Math.max(-12, Math.min(9, TARGET_LUFS - loudness(x, sr, out.start, out.start + clip)))
     const round = (v: number) => Math.round(v * 1000) / 1000
     const edge = (from: number): [number, number[]] => {
-      const to = from + FADE_BARS * bar, i = Math.max(0, Math.round(from * rate)), j = Math.min(feat.total.length, Math.round(to * rate))
+      const to = from + 2 * bar, i = Math.max(0, Math.round(from * rate)), j = Math.min(feat.total.length, Math.round(to * rate))
       return [round(mean(feat.low, i, j) / (mean(feat.total, i, j) + 1e-9)), Array.from(chroma(from, to), round)]
     };
     [out.bassStart, out.notesStart] = edge(out.start);
-    [out.bassEnd, out.notesEnd] = edge(out.start + clip - FADE_BARS * bar)
+    [out.bassEnd, out.notesEnd] = edge(out.start + clip - 2 * bar)
   }
 
   out.reject =

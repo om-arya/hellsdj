@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import { accentsFrom, type Accents } from '@/lib/colors.ts'
 import { Engine, type View } from '@/lib/engine.ts'
 import { MAX_BPM, MIN_BPM } from '@/lib/picker.ts'
-import { LoopButton } from './buttons'
+import { TransportButtons } from './buttons'
 import { Controller } from './controller'
 import { Waveform } from './waveform'
 
@@ -131,9 +131,9 @@ function Stage({ engine, view }: { engine: Engine; view: View }) {
         <span className="time" ref={at}>0:00</span>
         <div className="line" ref={dot} aria-hidden><i /></div>
         <span className="time" ref={total}>0:00</span>
-        <LoopButton engine={engine} on={view.loop} />
+        <TransportButtons engine={engine} loop={view.loop} skipping={view.skipping} />
       </div>
-      <p className="notice" role="status">{view.error ? `${view.error} This song repeats until the next one is ready.` : ''}</p>
+      <p className="notice" role="status">{view.error ? `${view.error} This song repeats until the next one is ready.` : view.skipping && !view.nextReady ? 'Skipping as soon as the next song is ready' : ''}</p>
 
       <Controller engine={engine} view={view} />
 
