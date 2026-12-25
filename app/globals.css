@@ -98,11 +98,10 @@ main:has(.start) .glow::after { opacity: 1; }
 .pad:hover { background: linear-gradient(#3e3836, #2c2726); }
 .pad:active { transform: translateY(1px); box-shadow: inset 0 2px 5px #0009; }
 
-/* Loop and Skip: plain icons, lit in the cover color while active. */
-.transport-icons { display: flex; gap: 6px; margin: 0 -9px 0 4px; }
+/* Loop: a plain icon, lit in the cover color while on. */
 .icon { --ink: #fff; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background-color: transparent; color: var(--ink); transition: color .15s; }
-.icon[aria-pressed=true], .icon[data-busy=true] { --ink: var(--main); }
-.pad-loop { position: relative; }
+.icon[aria-pressed=true] { --ink: var(--main); }
+.pad-loop { position: relative; margin: 0 -9px 0 4px; }
 .pad-loop::after { content: ''; position: absolute; bottom: 1px; left: 50%; width: 22px; height: 3px; margin-left: -11px; border-radius: 2px; background: var(--main); transform: scaleX(0); transition: transform .15s; }
 .pad-loop[aria-pressed=true]::after { transform: none; }
 @media (hover: hover) { .icon:hover { color: color-mix(in oklab, var(--ink) 80%, #8f8680); } }
@@ -228,7 +227,7 @@ dialog div { display: flex; justify-content: flex-end; gap: 10px; }
   .transport { flex-wrap: wrap; }
   .line { flex: 1 0 calc(100% - 110px); }
   .transport { justify-content: center; gap: 12px 22px; }
-  .transport-icons { gap: 28px; margin: 0; }
+  .pad-loop { margin: 0; }
   .icon svg { width: 34px; height: 34px; }
   .title h1 { font-size: 24px; }
   .notice { white-space: normal; height: auto; min-height: 20px; }

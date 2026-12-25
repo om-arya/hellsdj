@@ -13,6 +13,6 @@ export interface MixSong {
   /** Base64, 2 bytes per 20 ms: peak level, bass share. */
   waveform: string
   previewUrl: string
-  /** Strength of each of the 12 notes in the clip's first and last 2 bars. */
+  /** Strength of each of the 12 notes in the bars where the clip fades in and out. */
   notes: { start: number[]; end: number[] }
 }

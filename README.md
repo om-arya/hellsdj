@@ -31,7 +31,7 @@ Open http://localhost:3000, choose a BPM, and press play.
 Keep the `--` before any flags. Each command takes one or more names, and asks when a name is unclear.
 
 ```
-npm run map:add -- "Title - Artist"
+npm run map:add -- "Song - Artist"
 npm run map:add -- --artist "Artist"
 npm run map:add -- --album "Title - Artist"
 npm run map:add -- --search "tech house" --year 2020-2024 --popularity known
@@ -52,7 +52,7 @@ Artists and searches only add originals and remixes (no slowed, sped-up, etc.). 
 ### - Removing songs
 
 ```
-npm run map:remove -- "Title - Artist"
+npm run map:remove -- "Song - Artist"
 npm run map:remove -- --artist "Artist"
 npm run map:remove -- --album "Title - Artist"
 npm run map:remove -- --search "words" --year 2010-2015
