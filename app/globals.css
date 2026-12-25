@@ -61,7 +61,7 @@ main:has(.start) .glow::after { opacity: 1; }
 [data-phase=ending] .mix { opacity: 0; }
 .mix header { display: flex; justify-content: space-between; align-items: center; height: 50px; }
 .wordmark { font-size: 19px; color: inherit; text-decoration: none; padding: 8px 0; border-radius: 4px; transition: color .15s; }
-.wordmark:hover { color: var(--main); }
+.wordmark:hover { color: #d3cdc8; }
 .stage { display: grid; grid-template-columns: 1fr minmax(0, auto) 1fr; min-height: 0; }
 .cover-area { grid-column: 2; min-height: 0; height: 100%; aspect-ratio: 1; padding: 10px; }
 .cover { --kick: 0; width: 100%; height: 100%; position: relative; border-radius: 6px; transform: scale(calc(.965 + var(--kick) * .035)); animation: arrive .5s ease-out;
