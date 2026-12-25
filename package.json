@@ -1,0 +1,37 @@
+{
+  "name": "hellsdj",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=23.6"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.ts",
+    "map:add": "node --disable-warning=ExperimentalWarning scripts/map.ts add",
+    "map:refresh": "node --disable-warning=ExperimentalWarning scripts/map.ts refresh",
+    "db": "node --disable-warning=ExperimentalWarning scripts/db.ts"
+  },
+  "dependencies": {
+    "@fontsource-variable/archivo": "^5.3.1",
+    "@fontsource-variable/figtree": "^5.3.1",
+    "better-sqlite3": "^13.2.0",
+    "mpg123-decoder": "^1.0.3",
+    "next": "^16.5.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sharp": "^0.35.6"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "typescript": "^7.1.2"
+  }
+}
