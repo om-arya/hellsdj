@@ -57,9 +57,12 @@ export async function deezerAll<T>(path: string): Promise<T[]> {
 
 export interface DeezerArtist { id: number; name: string; nb_fan?: number; nb_album?: number }
 export interface DeezerAlbum { id: number; title: string; cover_medium?: string; cover_big?: string; cover_xl?: string; release_date?: string; record_type?: string }
+export interface DeezerPlaylist { id: number; title: string; nb_tracks: number }
 export interface DeezerTrack {
   id: number; title: string; title_short: string; title_version?: string; isrc: string; duration: number; rank: number
   preview: string; bpm?: number; release_date?: string; explicit_lyrics?: boolean
+  /** 0 is not explicit, 1 explicit, 3 a clean edit; others are unknown. */
+  explicit_content_lyrics?: number
   artist: DeezerArtist; contributors?: DeezerArtist[]; album: DeezerAlbum
 }
 

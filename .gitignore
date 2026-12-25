@@ -4,6 +4,7 @@ next-env.d.ts
 *.tsbuildinfo
 .env*
 .DS_Store
-data/hellsdj.local.db
+data/*.db
+!data/hellsdj.db
 data/*.db-wal
 data/*.db-shm

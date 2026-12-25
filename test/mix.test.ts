@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import type { Candidate } from '../lib/db.ts'
-import { openDb, songsInRange } from '../lib/db.ts'
+import { createDb, songsInRange } from '../lib/db.ts'
 import { keyShift } from '../lib/key.ts'
 import { morph } from '../lib/morph.ts'
 import { ARTIST_GAP, pickSong } from '../lib/picker.ts'
@@ -184,7 +184,7 @@ describe('titles', () => {
 
 describe('database', () => {
   it('finds songs by BPM range and merges two profiles of one artist', () => {
-    const db = openDb(':memory:')
+    const db = createDb(':memory:')
     for (const [id, c] of [[1, 1], [2, 1], [3, 3]]) db.prepare('INSERT INTO artists VALUES (?, ?, ?)').run(id, 'a' + id, c)
     for (const [id, bpm, status, artist] of [[10, 119.9, 'ok', 1], [11, 125, 'ok', 2], [12, 125, 'poor_grid', 3], [13, 131, 'ok', 3]] as const) {
       db.prepare(`INSERT INTO songs (id, bpm, status, title, version_type, song_key, bass_start, bass_end) VALUES (?, ?, ?, 't', 'original', 't', 0.8, 0.6)`).run(id, bpm, status)

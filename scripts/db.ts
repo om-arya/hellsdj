@@ -1,8 +1,34 @@
-/** Developer lookups: npm run db -- artist "Name" | bpm 120-128 | song 123 | left-out | stats */
-import { openDb } from '../lib/db.ts'
+/** Developer lookups: npm run db -- init [--name x] | artist "Name" | bpm 120-128 | song 123 | left-out | stats */
+import { existsSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+import { parseArgs } from 'node:util'
+import { createDb, openDb } from '../lib/db.ts'
+import { checkDashes, orExit } from './args.ts'
 
-const db = openDb(undefined, true)
 const [command = 'stats', ...rest] = process.argv.slice(2)
+
+function init() {
+  checkDashes('db', ['name'])
+  const { name = 'hellsdj' } = parseArgs({ args: rest, options: { name: { type: 'string' } } }).values
+  if (!/^[\w-][\w.-]*$/.test(name)) throw new Error('A database name can use letters, numbers, dots, dashes and underscores.')
+  const file = join('data', `${name.replace(/\.db$/, '')}.db`)
+  if (existsSync(file) && statSync(file).size) {
+    const old = openDb(join(process.cwd(), file), true), { n } = old.prepare(`SELECT count(*) AS n FROM songs WHERE status = 'ok'`).get() as { n: number }
+    old.close()
+    throw new Error(`${file} already exists, with ${n} playable songs. Delete or rename it first, or choose another --name.`)
+  }
+  createDb(file).close()
+  console.log(`Created ${file}, with no songs yet.`)
+  const short = name.replace(/\.db$/, '')
+  if (short !== 'hellsdj') console.log(`To use it, put DB=${short} in front of a command:\n  DB=${short} npm run map:add -- "Title - Artist"\n  DB=${short} npm run dev`)
+}
+
+if (command === 'init') {
+  orExit(init)
+  process.exit()
+}
+
+const db = orExit(() => openDb(undefined, true))
 const arg = rest.join(' ')
 const ARTISTS = `(SELECT group_concat(name, ', ') FROM (SELECT a.name FROM song_artists x JOIN artists a ON a.id = x.artist_id WHERE x.song_id = s.id ORDER BY x.position))`
 const list = (rows: Record<string, unknown>[]) => (rows.length ? console.table(rows) : console.log('Nothing found.'))
@@ -30,6 +56,6 @@ if (command === 'artist') {
   list(db.prepare(`SELECT CAST(s.bpm / 5 AS INTEGER) * 5 AS from_bpm, count(DISTINCT s.id) AS songs, count(DISTINCT a.canonical_id) AS artists
     FROM songs s JOIN song_artists sa ON sa.song_id = s.id JOIN artists a ON a.id = sa.artist_id WHERE s.status = 'ok' GROUP BY 1 ORDER BY 1`).all() as [])
 } else {
-  console.log('Usage: npm run db -- artist "Name" | bpm 120-128 | song 123 | left-out | stats')
+  console.log('Usage: npm run db -- init [--name x] | artist "Name" | bpm 120-128 | song 123 | left-out | stats')
 }
 db.close()

@@ -1,7 +1,10 @@
 import Database from 'better-sqlite3'
-import { join } from 'node:path'
+import { existsSync, mkdirSync, statSync } from 'node:fs'
+import { basename, dirname, join, relative } from 'node:path'
 
-export const DB_PATH = process.env.HELLSDJ_DB ?? join(process.cwd(), 'data', 'hellsdj.db')
+/** A name means a file in data/; anything with a slash is used as a path. */
+export const dbPath = (name = 'hellsdj') => (name.includes('/') ? name : join(process.cwd(), 'data', `${name.replace(/\.db$/, '')}.db`))
+export const DB_PATH = dbPath(process.env.DB || undefined)
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS artists (
@@ -41,12 +44,23 @@ CREATE INDEX IF NOT EXISTS songs_by_artist ON song_artists(artist_id, song_id);
 
 export type Db = Database.Database
 
+/** Only `npm run db -- init` creates databases. */
+export function createDb(path: string): Db {
+  if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true })
+  const db = new Database(path)
+  db.pragma('foreign_keys = ON')
+  db.exec(SCHEMA)
+  return db
+}
+
 export function openDb(path = DB_PATH, readonly = false): Db {
-  const db = new Database(path, { readonly, fileMustExist: readonly })
-  if (!readonly) {
-    db.pragma('foreign_keys = ON')
-    db.exec(SCHEMA)
-  }
+  const near = relative(process.cwd(), path), shown = near.startsWith('..') ? path : near
+  const name = path === dbPath() ? '' : path === dbPath(basename(path)) ? ` --name ${basename(path, '.db')}` : null
+  const init = name === null ? 'Create one in data/ with: npm run db -- init --name <name>' : `Create it with: npm run db -- init${name}`
+  if (!existsSync(path) || !statSync(path).size) throw new Error(`There is no database at ${shown}. ${init}`)
+  const db = new Database(path, { readonly, fileMustExist: true })
+  if (!db.prepare(`SELECT 1 FROM sqlite_master WHERE name = 'songs'`).get()) { db.close(); throw new Error(`${shown} is not a hellsdj database.`) }
+  if (!readonly) db.pragma('foreign_keys = ON')
   return db
 }
 

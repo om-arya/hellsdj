@@ -1,4 +1,3 @@
-import { existsSync } from 'node:fs'
 import { DB_PATH, getSong, openDb, songsInRange, type Candidate, type Db } from '@/lib/db.ts'
 import { deezer, DeezerError, previewKey, type DeezerTrack } from '@/lib/deezer.ts'
 import { MAX_BPM, MIN_BPM, pickSong } from '@/lib/picker.ts'
@@ -18,16 +17,15 @@ export async function POST(request: Request) {
   const bpm = Number(body?.bpm)
   if (!(bpm >= MIN_BPM && bpm <= MAX_BPM)) return fail(400, `BPM must be between ${MIN_BPM} and ${MAX_BPM}.`)
   if (!isIdList(body.played) || !isIdList(body.avoid)) return fail(400, 'played and avoid must be lists of song IDs.')
-  if (!existsSync(DB_PATH)) return fail(503, 'The song database is missing. Add artists with "npm run map:add" to build it.')
-  db ??= openDb(DB_PATH, true)
+  try { db ??= openDb(DB_PATH, true) } catch (e) { return fail(503, e instanceof Error ? e.message : 'The song database could not be opened.') }
 
   const avoid = new Set<number>(body.avoid)
   // Widening has no limit, so every playable song is a candidate; the picker decides how far to reach.
   const all: Candidate[] = songsInRange(db, 0, 1000)
-  if (!all.length) return fail(503, 'There are no songs yet. Add artists with "npm run map:add".')
+  if (!all.length) return fail(503, 'There are no songs yet. Add songs with "npm run map:add".')
   for (let i = 0; i < TRIES; i++) {
     const pick = pickSong(all.filter((s) => !avoid.has(s.id)), bpm, body.played)
-    if (!pick) return fail(409, 'None of the songs could be played. Add more artists with "npm run map:add".')
+    if (!pick) return fail(409, 'None of the songs could be played. Add more songs with "npm run map:add".')
     avoid.add(pick.id)
     const row = getSong(db, pick.id)!
     let track: DeezerTrack
